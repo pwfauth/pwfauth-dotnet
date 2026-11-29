@@ -3,22 +3,22 @@
 
 # PWF Auth for .NET
 
-## 安装 1.10.0
+## 安装 1.11.0
 
-1.10.0 在 Windows 上的每个程序中都读取相同的机器 ID，无论是 32 位还是 64 位：直接从注册表读取 MachineGuid。以前，32 位程序（启用了“首选 32 位”（Prefer 32-bit）的 .NET Framework 应用，这是 WinForms 的默认设置）读不到它，于是发送的是机器名。现在，没有 MachineGuid 的电脑在登录时会抛出 `PwfHardwareIdException`；仍绑定在旧版本所发送 ID 上的密钥、账户或试用，会在第一次登录时迁移到新 ID。1.9.0 新增了 Support ID，1.8.0 新增了附加内容和受保护的文件。详见 [CHANGELOG.md](CHANGELOG.md)
+1.11.0 校验第二版签名回复（PWF-REPLY-V2）：服务器的签名现在还覆盖每个请求的查询字符串、`Authorization` 请求头和应用密钥，代理在途中改动其中任何一项，得到的回复都会被 SDK 拒绝。1.10.0 在 Windows 上的每个程序中都读取相同的机器 ID，无论是 32 位还是 64 位：直接从注册表读取 MachineGuid。以前，32 位程序（启用了“首选 32 位”（Prefer 32-bit）的 .NET Framework 应用，这是 WinForms 的默认设置）读不到它，于是发送的是机器名。现在，没有 MachineGuid 的电脑在登录时会抛出 `PwfHardwareIdException`；仍绑定在旧版本所发送 ID 上的密钥、账户或试用，会在第一次登录时迁移到新 ID。1.9.0 新增了 Support ID，1.8.0 新增了附加内容和受保护的文件。详见 [CHANGELOG.md](CHANGELOG.md)
 
 
 PWF Auth 现在使用新的密钥为响应签名。PWFAuth 1.5.0 及更高版本内置并固定（pin）了这个公钥；**1.4.0 已无法与当前服务器通信**，请升级 SDK 并重新构建你的应用
 
 ```sh
-dotnet add package PWFAuth --version 1.10.0
+dotnet add package PWFAuth --version 1.11.0
 ```
 
 1.6.0 可以在屏蔽 pwfauth.com 域名的网络（例如阿联酋的 Etisalat）上正常工作：当某个请求完全收不到响应时，SDK 会改用 `https://pwfauth.net` 访问同一台服务器。1.5.2 在连接于收到任何响应之前就断开时（Windows 错误 10054）会自动重发一次请求。详见 [CHANGELOG.md](CHANGELOG.md)
 
 ## 服务器认证更新
 
-所有响应，包括错误响应和时钟校正响应，都必须带有能被内置的 PWFAuth 公钥验证通过的有效 RSA-SHA256 签名。签名私钥只保存在服务器上，仅仅知道应用密钥（app secret）并不足以伪造这个签名。每个响应都通过一个全新的随机 nonce 与它对应的请求、方法、路径、HTTP 状态码以及完整的响应体字节绑定在一起（PWF-REPLY-V1）。查询字符串不属于 V1 签名路径的一部分，生产环境中由 HTTPS 保证它们在传输过程中的安全
+所有响应，包括错误响应和时钟校正响应，都必须带有能被内置的 PWFAuth 公钥验证通过的有效 RSA-SHA256 签名。签名私钥只保存在服务器上，仅仅知道应用密钥（app secret）并不足以伪造这个签名。每个响应都通过一个全新的随机 nonce 与它对应的请求、方法、路径、查询字符串、`Authorization` 请求头、应用密钥、HTTP 状态码以及完整的响应体字节绑定在一起（PWF-REPLY-V2，自 1.11.0 起）。如果代理替换了许可证密钥、把请求发给另一个应用或加上了查询字符串，它得到的响应会被 SDK 拒绝
 
 SDK 只接受 `https://pwfauth.com`，其他任何源（origin）都会被拒绝。默认的传输层会校验 TLS 证书并拒绝重定向。签名缺失或无效时，SDK 会在 JSON 解析和信封（envelope）解密之前直接失败（fail closed）；代理或 CDN 返回的未签名错误一律视为安全错误。SDK 不会回退到旧的无签名协议。请先升级服务器，再升级客户端。发生安全错误或传输错误后，应用绝不能解锁任何功能
 

@@ -3,9 +3,9 @@
 
 # .NET için PWF Auth
 
-## 1.10.0 kurulumu
+## 1.11.0 kurulumu
 
-1.10.0, Windows'taki her programda, 32 bit ya da 64 bit, aynı makine kimliğini okur: doğrudan kayıt defterinden
+1.11.0, imzalı yanıtların ikinci sürümünü (PWF-REPLY-V2) doğrular: sunucunun imzası artık her isteğin sorgu dizesini (query string), `Authorization` başlığını ve uygulama gizli anahtarını da kapsar; bunlardan birini yolda değiştiren bir proxy, SDK'nın reddettiği bir yanıt alır. 1.10.0, Windows'taki her programda, 32 bit ya da 64 bit, aynı makine kimliğini okur: doğrudan kayıt defterinden
 MachineGuid. Önceden 32 bit bir program ("Prefer 32-bit" açık bir .NET Framework uygulaması, WinForms'un varsayılanı)
 bu değeri göremiyor ve makine adını gönderiyordu. MachineGuid'i olmayan bir bilgisayar artık oturum açarken
 `PwfHardwareIdException` hatası verir. Eski bir sürümün gönderdiği kimliğe hâlâ bağlı olan bir anahtar, hesap veya
@@ -17,7 +17,7 @@ PWF Auth yanıtlarını artık yeni bir anahtarla imzalıyor. PWFAuth 1.5.0 ve s
 **1.4.0 güncel sunucuyla iletişim kuramaz**, bu yüzden paketi güncelleyip uygulamanızı yeniden derleyin
 
 ```sh
-dotnet add package PWFAuth --version 1.10.0
+dotnet add package PWFAuth --version 1.11.0
 ```
 
 1.6.0, pwfauth.com adını engelleyen ağlarda (BAE'de Etisalat) da çalışır: bir istek hiç yanıt alamazsa
@@ -30,9 +30,10 @@ koptuğunda (Windows hatası 10054) isteği bir kez daha gönderir. Ayrıntılar
 Hatalar ve saat düzeltme yanıtları dahil tüm yanıtlar, sabitlenmiş PWFAuth açık anahtarıyla oluşturulmuş
 geçerli bir RSA-SHA256 imzası taşımalıdır. İmzalamada kullanılan özel anahtar sunucuda kalır. Uygulama
 gizli anahtarını (app secret) bilmek bu imzayı taklit etmeye yetmez. Her seferinde yeni üretilen rastgele
-bir nonce, her yanıtı kendi isteğine, metoduna, yoluna, HTTP durum koduna ve gövdenin birebir baytlarına
-bağlar (PWF-REPLY-V1). Sorgu dizeleri (query string) V1 imzalı yolun parçası değildir; canlı ortamdaki
-HTTPS bunları aktarım sırasında korur
+bir nonce, her yanıtı kendi isteğine, metoduna, yoluna, sorgu dizesine (query string), `Authorization`
+başlığına, uygulama gizli anahtarına, HTTP durum koduna ve gövdenin birebir baytlarına bağlar
+(PWF-REPLY-V2, 1.11.0 sürümünden beri). Lisans anahtarını değiştiren, isteği başka bir uygulamaya
+gönderen veya sorgu dizesi ekleyen bir proxy, SDK'nın reddettiği bir yanıt alır
 
 SDK yalnızca `https://pwfauth.com` adresini kabul eder; diğer tüm kaynaklar (origin) reddedilir. Varsayılan
 aktarım katmanı TLS sertifikalarını doğrular ve yönlendirmeleri reddeder. Eksik veya geçersiz imzalar, JSON

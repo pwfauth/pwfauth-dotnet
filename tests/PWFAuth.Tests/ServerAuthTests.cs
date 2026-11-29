@@ -8,14 +8,27 @@ using System.Threading.Tasks;
 using Xunit;
 namespace PWFAuth.Tests {
 public class ServerAuthTests {
+    static readonly MethodInfo VerifyMethod=typeof(PwfClient).Assembly.GetType("PWFAuth.ServerAuth")!.GetMethod("Verify",BindingFlags.NonPublic|BindingFlags.Static)!;
+    static void Refused(object[] args) => Assert.IsType<PwfSecurityException>(Assert.Throws<TargetInvocationException>(()=>VerifyMethod.Invoke(null,args)).InnerException);
     [Fact] public void RealSignatureRejectsTampering() {
+        // PWF-REPLY-V1 (the arguments after the signature: query, authorization, app secret, version)
         var v=JsonDocument.Parse(File.ReadAllText("signed-reply.json")).RootElement;
-        object[] args={v.GetProperty("nonce").GetString()!,v.GetProperty("method").GetString()!,v.GetProperty("path").GetString()!,Encoding.UTF8.GetBytes(v.GetProperty("request").GetString()!),v.GetProperty("status").GetInt32(),Encoding.UTF8.GetBytes(v.GetProperty("body").GetString()!),v.GetProperty("signature").GetString()!};
-        var verify=typeof(PwfClient).Assembly.GetType("PWFAuth.ServerAuth")!.GetMethod("Verify",BindingFlags.NonPublic|BindingFlags.Static)!;
-        verify.Invoke(null,args);
+        object[] args={v.GetProperty("nonce").GetString()!,v.GetProperty("method").GetString()!,v.GetProperty("path").GetString()!,Encoding.UTF8.GetBytes(v.GetProperty("request").GetString()!),v.GetProperty("status").GetInt32(),Encoding.UTF8.GetBytes(v.GetProperty("body").GetString()!),v.GetProperty("signature").GetString()!,"","","",1};
+        VerifyMethod.Invoke(null,args);
         object[] changed={new string('b',64),"GET","/api/auth/heartbeat.php",Encoding.UTF8.GetBytes("{}"),401,Encoding.UTF8.GetBytes("{}"),"AAAA"};
-        for(int i=0;i<args.Length;i++) {var bad=(object[])args.Clone();bad[i]=changed[i];var ex=Assert.Throws<TargetInvocationException>(()=>verify.Invoke(null,bad));Assert.IsType<PwfSecurityException>(ex.InnerException);}
-        foreach(var signature in new[]{"","!"}) {var bad=(object[])args.Clone();bad[6]=signature;Assert.IsType<PwfSecurityException>(Assert.Throws<TargetInvocationException>(()=>verify.Invoke(null,bad)).InnerException);}
+        for(int i=0;i<changed.Length;i++) {var bad=(object[])args.Clone();bad[i]=changed[i];Refused(bad);}
+        foreach(var signature in new[]{"","!"}) {var bad=(object[])args.Clone();bad[6]=signature;Refused(bad);}
+        {var asV2=(object[])args.Clone();asV2[10]=2;Refused(asV2);}   // a V1 signature never passes as V2
+    }
+    [Fact] public void RealSignatureV2BindsQueryAuthorizationAndAppSecret() {
+        var v=JsonDocument.Parse(File.ReadAllText("signed-reply-v2.json")).RootElement;
+        string full=v.GetProperty("path").GetString()!;
+        int q=full.IndexOf('?');
+        object[] args={v.GetProperty("nonce").GetString()!,v.GetProperty("method").GetString()!,full.Substring(0,q),Encoding.UTF8.GetBytes(v.GetProperty("request").GetString()!),v.GetProperty("status").GetInt32(),Encoding.UTF8.GetBytes(v.GetProperty("body").GetString()!),v.GetProperty("signature").GetString()!,full.Substring(q+1),v.GetProperty("authorization").GetString()!,v.GetProperty("app_secret").GetString()!,2};
+        VerifyMethod.Invoke(null,args);
+        foreach(var (i,value) in new (int,object)[]{(0,new string('b',64)),(1,"POST"),(2,"/api/app/info.php"),(3,Encoding.UTF8.GetBytes("{}")),(4,401),(5,Encoding.UTF8.GetBytes("{}")),(6,"AAAA"),
+            (7,""),(7,"lang=de"),(8,""),(8,"Bearer TEST-KEY-0002"),(9,""),(9,new string('b',64))}) {var bad=(object[])args.Clone();bad[i]=value;Refused(bad);}
+        {var asV1=(object[])args.Clone();asV1[10]=1;Refused(asV1);}   // nor a V2 signature as V1
     }
     [Theory]
     [InlineData("http://pwfauth.com")][InlineData("https://evil.test")][InlineData("https://pwfauth.com.evil.test")][InlineData("https://pwfauth.com@evil.test")][InlineData("https://pwfauth.com:444")][InlineData("https://pwfauth.com/api")]

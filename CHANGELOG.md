@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.11.0
+
+### Changed
+
+- **Signed replies, version 2 (PWF-REPLY-V2).** Every request sends `X-PWF-Reply-Version: 2`, and a reply only
+  counts when its signature also covers the query string, the `Authorization` header and the app secret that request
+  carried. A proxy that put another license key in `Authorization`, sent a plain call such as `AccountLoginAsync` to
+  another app with that app's secret, or added a query string got a reply that 1.10.0 accepted: 1.11.0 throws
+  `PwfSecurityException`. A reply signed the old way (PWF-REPLY-V1) is refused too, so taking the version header away
+  on the way gets nothing past it
+- Same signing key, same API. pwfauth.com signs both versions, so 1.10.0 and older keep working
+
 ## 1.10.0
 
 ### Changed

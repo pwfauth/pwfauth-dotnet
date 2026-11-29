@@ -1149,9 +1149,17 @@ namespace PWFAuth
             string nonce = ServerAuth.Nonce();
             request.Headers.Remove("X-PWF-Nonce");
             request.Headers.TryAddWithoutValidation("X-PWF-Nonce", nonce);
+            // 1.11.0: PWF-REPLY-V2, the reply's signature also covers the query string, the Authorization header
+            // and the app secret this request carries
+            request.Headers.Remove("X-PWF-Reply-Version");
+            request.Headers.TryAddWithoutValidation("X-PWF-Reply-Version", "2");
             byte[] requestBody = request.Content == null ? Array.Empty<byte>() : await request.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
             string method = request.Method.Method;
             string path = request.RequestUri!.AbsolutePath;
+            string query = request.RequestUri.Query.StartsWith("?", StringComparison.Ordinal) ? request.RequestUri.Query.Substring(1) : request.RequestUri.Query;
+            IEnumerable<string>? values;
+            string authorization = request.Headers.TryGetValues("Authorization", out values) ? string.Join(",", values) : string.Empty;
+            string appSecret = request.Headers.TryGetValues("X-App-Secret", out values) ? string.Join(",", values) : string.Empty;
             HttpResponseMessage httpResponse;
             HttpRequestMessage? second = null;
             HttpRequestMessage? backup = null;
@@ -1207,7 +1215,7 @@ namespace PWFAuth
                     byte[] body = await httpResponse.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
                     System.Collections.Generic.IEnumerable<string>? signatures;
                     string signature = httpResponse.Headers.TryGetValues("X-PWF-Signature", out signatures) ? string.Join("", signatures!) : string.Empty;
-                    ServerAuth.Verify(nonce, method, path, requestBody, status, body, signature);
+                    ServerAuth.Verify(nonce, method, path, requestBody, status, body, signature, query, authorization, appSecret, 2);
                     Interlocked.Exchange(ref _answered, 1);
                     raw = Encoding.UTF8.GetString(body);
                 }

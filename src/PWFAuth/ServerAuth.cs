@@ -28,9 +28,24 @@ namespace PWFAuth
         }
         private static string Hex(byte[] bytes) => BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant();
         private static string Hash(byte[] bytes) { using (var hash = SHA256.Create()) return Hex(hash.ComputeHash(bytes)); }
-        internal static void Verify(string nonce, string method, string path, byte[] request, int status, byte[] body, string signature)
+        /// <summary>
+        /// The text the server signs. PWF-REPLY-V2 (1.11.0) also binds the query string (without the "?"), the
+        /// Authorization header and the app secret the request carried, each "" when it has none; version 1 builds
+        /// PWF-REPLY-V1, the format up to 1.10.0
+        /// </summary>
+        internal static string Material(string nonce, string method, string path, byte[] request, int status, byte[] body,
+            string query, string authorization, string appSecret, int version)
         {
-            var material = string.Join("\n", "PWF-REPLY-V1", nonce, method, path, Hash(request), status.ToString(CultureInfo.InvariantCulture), Hash(body));
+            string code = status.ToString(CultureInfo.InvariantCulture);
+            if (version == 1) return string.Join("\n", "PWF-REPLY-V1", nonce, method, path, Hash(request), code, Hash(body));
+            return string.Join("\n", "PWF-REPLY-V2", nonce, method, path, Hash(Encoding.UTF8.GetBytes(query ?? "")),
+                Hash(Encoding.UTF8.GetBytes(authorization ?? "")), Hash(Encoding.UTF8.GetBytes(appSecret ?? "")), Hash(request), code, Hash(body));
+        }
+
+        internal static void Verify(string nonce, string method, string path, byte[] request, int status, byte[] body, string signature,
+            string query, string authorization, string appSecret, int version)
+        {
+            var material = Material(nonce, method, path, request, status, body, query, authorization, appSecret, version);
             try
             {
                 using (var rsa = RSA.Create())

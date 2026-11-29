@@ -47,6 +47,13 @@ namespace PWFAuth.Tests
             _respond = respond;
         }
 
+        /// <summary>
+        /// How tests/run-regression.py signs the replies of this handler: "honest" (PWF-REPLY-V2 when the request asks
+        /// for it, as the server does), or one of the lies a proxy could try: "v1" (a V1 signature for a V2 request),
+        /// "other_app", "other_key", "added_query"
+        /// </summary>
+        public string SignAs { get; set; } = "honest";
+
         public IReadOnlyList<RecordedRequest> Requests
         {
             get { lock (_requests) return _requests.ToArray(); }

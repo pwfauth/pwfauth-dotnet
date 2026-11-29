@@ -31,5 +31,5 @@
     <None Include="../PWFAuth.TestModule/bin/$(Configuration)/netstandard2.0/PWFAuth.TestModule.dll" Link="module/PWFAuth.TestModule.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
-<ItemGroup><None Update="signed-reply.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+<ItemGroup><None Update="signed-reply.json" CopyToOutputDirectory="PreserveNewest" /><None Update="signed-reply-v2.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
 </Project>

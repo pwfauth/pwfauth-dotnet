@@ -3,9 +3,11 @@
 
 # PWF Auth for .NET
 
-## Install 1.10.0
+## Install 1.11.0
 
-1.10.0 reads the same machine id in every program on Windows, 32-bit or 64-bit: the MachineGuid,
+1.11.0 checks the second version of signed replies (PWF-REPLY-V2): the server's signature also
+covers the query string, the `Authorization` header and the app secret of each request, so a proxy
+that changes one of them on the way gets a reply the SDK refuses. 1.10.0 reads the same machine id in every program on Windows, 32-bit or 64-bit: the MachineGuid,
 straight from the registry. Before, a 32-bit program (a .NET Framework app with "Prefer 32-bit", the
 WinForms default) could not see it and sent the machine name. A PC without one now throws
 `PwfHardwareIdException` at sign-in, and a key, an account or a trial still bound to the id an older
@@ -17,7 +19,7 @@ PWF Auth signs its replies with a new key. PWFAuth 1.5.0 and newer pin it; **1.4
 the current server**, so update and rebuild your application
 
 ```sh
-dotnet add package PWFAuth --version 1.10.0
+dotnet add package PWFAuth --version 1.11.0
 ```
 
 1.6.0 works on networks that block the name pwfauth.com (Etisalat in the UAE): when a request
@@ -31,8 +33,9 @@ All responses, including errors and clock-correction responses, must carry a val
 RSA-SHA256 signature from the pinned PWFAuth public key. The private signing key
 stays on the server. Knowing the application secret is not enough to forge this
 signature. A fresh random nonce binds each response to its request, method, path,
-HTTP status and exact body bytes (PWF-REPLY-V1). Query strings are not part of the
-V1 signed path; production HTTPS protects them in transit
+query string, `Authorization` header, app secret, HTTP status and exact body bytes
+(PWF-REPLY-V2, since 1.11.0). A proxy that swaps the license key, sends the request to
+another app or adds a query string gets a response the SDK refuses
 
 The SDK accepts only `https://pwfauth.com`; every other origin is rejected. Its default transport validates TLS
 certificates and refuses redirects. Missing/invalid signatures fail closed before
