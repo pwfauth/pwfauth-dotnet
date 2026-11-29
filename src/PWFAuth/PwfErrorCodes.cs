@@ -77,6 +77,13 @@ namespace PWFAuth
         /// <summary>Account sign-up: the username is taken in this application.</summary>
         public const string UsernameExists = "USERNAME_EXISTS";
 
+        /// <summary>From <see cref="PwfClient.RedeemAddonAsync"/>: no add-on key like that in this application. It counts as a wrong key for the address.</summary>
+        public const string AddonKeyNotFound = "ADDON_KEY_NOT_FOUND";
+        /// <summary>From <see cref="PwfClient.RedeemAddonAsync"/>: the add-on key was already added, by this customer or another one.</summary>
+        public const string AddonKeyUsed = "ADDON_KEY_USED";
+        /// <summary>From <see cref="PwfClient.RedeemAddonAsync"/>: the developer took the add-on off sale; customers who have it keep it.</summary>
+        public const string AddonUnavailable = "ADDON_UNAVAILABLE";
+
         /// <summary>
         /// Raised by the client (never by the server) when the license server has not
         /// answered <see cref="PwfClientOptions.MaxHeartbeatFailures"/> beats in a row — no

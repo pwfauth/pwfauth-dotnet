@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.9.0
+
+### Added
+
+- **Support ID.** `SupportId` is the 8-digit number of the signed-in key or customer account (for example `48271935`),
+  read from the sign-in reply (`user.support_id`) by `LoginAsync` and `AccountLoginAsync`, and null again after
+  `LogoutAsync` or an ended session. Show it in your program so customers give your support that number instead of their
+  key; type it in the panel's search (Licenses or Users) to find the key or the account, or use it in your Discord and
+  Telegram bots' staff commands. It can't sign in or redeem anything. Docs: https://pwfauth.com/docs?p=licences#support-id
+
+Nothing else changed: same signing key, same API. On a server that does not send it, `SupportId` stays null.
+
+## 1.8.0
+
+### Added
+
+- **Add-ons.** Extra content the signed-in customer unlocks with an add-on key, on the same session (a map pack, a skin
+  set, a Pro mode), made in the panel under App settings → Add-ons. `RedeemAddonAsync(key)` adds a key and returns the
+  `PwfAddon` it unlocked; `Addons` is the list the customer has (from the sign-in reply, every heartbeat and the add-on
+  calls), `HasAddon("night_city")` checks one by its code, and `AddonsChanged` is raised when a heartbeat brings a
+  different list (the developer gave or took one in the panel, or one ran out), through the same context as
+  `SessionEnded`. `GetAddonsAsync()` asks for the list on its own. Refusals: `PwfErrorCodes.AddonKeyNotFound`,
+  `AddonKeyUsed`, `AddonUnavailable`. Docs: https://pwfauth.com/docs?p=applications#addons
+- **Protected files and modules.** `GetResourceAsync(name)` fetches a file your program needs that is kept on the PWF Auth
+  server and given only to a signed-in program (each customer's copy carries their own mark; the SHA-256 the server sends is
+  checked). `LoadModuleAsync(name)` does the same for a .NET dll you flagged as a module in the panel and loads it straight
+  from memory (`Assembly.Load(byte[])`): the part of your program that matters is then never in the update the customer
+  downloads, and a copy that skipped the sign-in has nothing to load. Add them in the panel: App settings → Files. A file
+  locked to an add-on goes only to customers who have it.
+
+Nothing else changed: same signing key, same API.
+
 ## 1.7.0
 
 ### Added

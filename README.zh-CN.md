@@ -3,15 +3,15 @@
 
 # PWF Auth for .NET
 
-## 安装 1.7.0
+## 安装 1.8.0
 
-1.7.0 新增了**用户变量**：程序可以为每个客户在服务器上保存一些值（`SetVariableAsync`、`GetVariableAsync`、`GetVariablesAsync`、`DeleteVariableAsync`），这些值也可以在后台中编辑。详见 [CHANGELOG.md](CHANGELOG.md)
+1.8.0 新增了**附加内容（Add-ons）**：已登录的客户可以在同一个会话中用附加内容密钥解锁额外内容（`RedeemAddonAsync`、`Addons`、`HasAddon`、`AddonsChanged`），以及**受保护的文件和模块**（`GetResourceAsync`、`LoadModuleAsync`）。1.7.0 新增了用户变量。详见 [CHANGELOG.md](CHANGELOG.md)
 
 
 PWF Auth 现在使用新的密钥为响应签名。PWFAuth 1.5.0 及更高版本内置并固定（pin）了这个公钥；**1.4.0 已无法与当前服务器通信**，请升级 SDK 并重新构建你的应用
 
 ```sh
-dotnet add package PWFAuth --version 1.7.0
+dotnet add package PWFAuth --version 1.8.0
 ```
 
 1.6.0 可以在屏蔽 pwfauth.com 域名的网络（例如阿联酋的 Etisalat）上正常工作：当某个请求完全收不到响应时，SDK 会改用 `https://pwfauth.net` 访问同一台服务器。1.5.2 在连接于收到任何响应之前就断开时（Windows 错误 10054）会自动重发一次请求。详见 [CHANGELOG.md](CHANGELOG.md)

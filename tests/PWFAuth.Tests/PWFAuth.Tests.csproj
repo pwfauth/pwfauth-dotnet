@@ -25,5 +25,11 @@
     <ProjectReference Include="../../src/PWFAuth/PWFAuth.csproj" />
   </ItemGroup>
 
+  <!-- The module the tests load from memory: built first, copied next to the tests. -->
+  <ItemGroup>
+    <ProjectReference Include="../PWFAuth.TestModule/PWFAuth.TestModule.csproj" ReferenceOutputAssembly="false" />
+    <None Include="../PWFAuth.TestModule/bin/$(Configuration)/netstandard2.0/PWFAuth.TestModule.dll" Link="module/PWFAuth.TestModule.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 <ItemGroup><None Update="signed-reply.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
 </Project>

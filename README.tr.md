@@ -3,18 +3,19 @@
 
 # .NET için PWF Auth
 
-## 1.7.0 kurulumu
+## 1.8.0 kurulumu
 
-1.7.0, **kullanıcı değişkenleri** özelliğini ekler: programınızın her müşteri için sunucuda tuttuğu değerler
-(`SetVariableAsync`, `GetVariableAsync`, `GetVariablesAsync`, `DeleteVariableAsync`). Bu değerler
-panelden düzenlenebilir. Ayrıntılar için [CHANGELOG.md](CHANGELOG.md) dosyasına bakın
+1.8.0, **eklentileri** (add-ons) ekler: oturum açmış müşterinin aynı oturumda bir eklenti anahtarıyla açtığı
+ek içerik (`RedeemAddonAsync`, `Addons`, `HasAddon`, `AddonsChanged`). Ayrıca **korumalı dosyalar ve modüller**
+gelir (`GetResourceAsync`, `LoadModuleAsync`). 1.7.0 kullanıcı değişkenlerini eklemişti. Ayrıntılar için
+[CHANGELOG.md](CHANGELOG.md) dosyasına bakın
 
 
 PWF Auth yanıtlarını artık yeni bir anahtarla imzalıyor. PWFAuth 1.5.0 ve sonraki sürümler bu anahtarı sabitler (pin);
 **1.4.0 güncel sunucuyla iletişim kuramaz**, bu yüzden paketi güncelleyip uygulamanızı yeniden derleyin
 
 ```sh
-dotnet add package PWFAuth --version 1.7.0
+dotnet add package PWFAuth --version 1.8.0
 ```
 
 1.6.0, pwfauth.com adını engelleyen ağlarda (BAE'de Etisalat) da çalışır: bir istek hiç yanıt alamazsa

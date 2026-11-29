@@ -3,15 +3,15 @@
 
 # مكتبة PWF Auth لمنصة .NET
 
-## تثبيت الإصدار 1.7.0
+## تثبيت الإصدار 1.8.0
 
-يضيف الإصدار 1.7.0 **متغيرات المستخدم**: قيم يحفظها برنامجك على الخادم لكل عميل (`SetVariableAsync`، `GetVariableAsync`، `GetVariablesAsync`، `DeleteVariableAsync`)، ويمكن تعديلها من لوحة التحكم. راجع [CHANGELOG.md](CHANGELOG.md)
+يضيف الإصدار 1.8.0 **الإضافات (Add-ons)**: محتوى إضافي يفتحه العميل المسجّل دخوله بمفتاح إضافة، ضمن الجلسة نفسها (`RedeemAddonAsync`، `Addons`، `HasAddon`، `AddonsChanged`)، و**الملفات المحمية والوحدات** (`GetResourceAsync`، `LoadModuleAsync`). وأضاف الإصدار 1.7.0 متغيرات المستخدم. راجع [CHANGELOG.md](CHANGELOG.md)
 
 
 يوقّع PWF Auth ردوده بمفتاح جديد، والإصدارات 1.5.0 وما بعدها من PWFAuth تحمل هذا المفتاح مثبّتاً داخلها؛ أما **الإصدار 1.4.0 فلا يستطيع التواصل مع الخادم الحالي**، لذا حدّث المكتبة وأعد بناء تطبيقك
 
 ```sh
-dotnet add package PWFAuth --version 1.7.0
+dotnet add package PWFAuth --version 1.8.0
 ```
 
 يعمل الإصدار 1.6.0 على الشبكات التي تحجب اسم النطاق pwfauth.com (مثل شبكة اتصالات Etisalat في الإمارات): عندما لا يتلقى الطلب أي رد إطلاقاً، يُرسَل إلى الخادم نفسه عبر `https://pwfauth.net`. ويعيد الإصدار 1.5.2 إرسال الطلب مرة واحدة عندما ينقطع الاتصال قبل وصول أي رد (خطأ Windows رقم 10054). راجع [CHANGELOG.md](CHANGELOG.md)

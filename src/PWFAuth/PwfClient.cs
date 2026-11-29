@@ -112,6 +112,14 @@ namespace PWFAuth
         /// <summary>The license key of the current session, or null when signed out.</summary>
         public string? LicenseKey { get; private set; }
 
+        /// <summary>
+        /// The Support ID of the signed-in key or customer account: an 8-digit number such as "48271935" that your
+        /// customer gives your support instead of their key. Show it in your program (an About box, a label next to the
+        /// time left); you find the key or account by typing it in the panel's search. Null when signed out, or when the
+        /// server does not send one. It can't sign in or redeem anything. Docs: https://pwfauth.com/docs?p=licences#support-id
+        /// </summary>
+        public string? SupportId { get; private set; }
+
         /// <summary>The current session id, or null when signed out.</summary>
         public string? SessionId { get; private set; }
 
@@ -123,6 +131,32 @@ namespace PWFAuth
 
         /// <summary>True while a session is open.</summary>
         public bool IsSignedIn { get { return !string.IsNullOrEmpty(SessionId); } }
+
+        /// <summary>
+        /// The add-ons the signed-in customer has (App settings → Add-ons in the panel), from the sign-in reply, every
+        /// heartbeat and <see cref="RedeemAddonAsync"/>. Empty when signed out or when they have none.
+        /// </summary>
+        public IReadOnlyList<PwfAddon> Addons { get { return _addons; } }
+
+        /// <summary>True when the signed-in customer has the add-on with this code now, e.g. <c>HasAddon("night_city")</c>.</summary>
+        /// <param name="code">The add-on's code, as set in the panel.</param>
+        public bool HasAddon(string code)
+        {
+            foreach (PwfAddon a in _addons)
+            {
+                if (string.Equals(a.Code, code, StringComparison.Ordinal)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Raised when a heartbeat brings a different list of <see cref="Addons"/>: the developer gave or took one in the
+        /// panel, or one ran out. Raised like <see cref="SessionEnded"/>, through the context captured by
+        /// <see cref="StartHeartbeat"/>, so a WinForms or WPF handler may touch controls directly.
+        /// </summary>
+        public event EventHandler? AddonsChanged;
+
+        private IReadOnlyList<PwfAddon> _addons = new List<PwfAddon>().AsReadOnly();
 
         // ───────────────────────── session ─────────────────────────
 
@@ -159,7 +193,9 @@ namespace PWFAuth
             {
                 LicenseKey = licenseKey;
                 SessionId = response.GetString("session_id");
+                SupportId = SupportIdFrom(response);
                 HeartbeatIntervalSeconds = Math.Max(5, response.GetInt32("heartbeat_interval", 30));
+                _addons = PwfAddon.ListFrom(response);
             }
             return response;
         }
@@ -339,7 +375,11 @@ namespace PWFAuth
                 // them cannot keep the loop alive either.
                 unanswered = plainRefusals = clockRefusals = rateLimited = 0;
 
-                if (beat.Success) continue;
+                if (beat.Success)
+                {
+                    if (PwfAddon.Has(beat)) TakeAddons(PwfAddon.ListFrom(beat), eventContext);
+                    continue;
+                }
 
                 string? code = beat.ErrorCode;
                 if (PwfErrorCodes.EndsSession(code))
@@ -388,6 +428,8 @@ namespace PWFAuth
             string session = SessionId!;
             string key = LicenseKey ?? string.Empty;
             SessionId = null;
+            SupportId = null;
+            _addons = new List<PwfAddon>().AsReadOnly();
 
             try
             {
@@ -436,6 +478,156 @@ namespace PWFAuth
             {
                 ["action"] = "get_slides",
             }, cancellationToken);
+        }
+
+        // ─────────────────── protected files ───────────────────
+
+        /// <summary>
+        /// Fetches a protected file: a file your program cannot run without, kept on the server and given only to a
+        /// signed-in program (App settings → Files in the panel). Each customer's copy carries their own mark,
+        /// so a copy of the file that turns up somewhere leads back to a key. The SHA-256 the server sends is checked
+        /// before the bytes are returned. A file locked to an add-on is given only to customers who have it
+        /// (<see cref="HasAddon"/>); for anyone else it does not exist (<c>NOT_FOUND</c>).
+        /// </summary>
+        /// <param name="name">The name you gave the file in the panel, e.g. "license-data.bin".</param>
+        /// <param name="cancellationToken">Cancels the request.</param>
+        /// <exception cref="InvalidOperationException">No open session.</exception>
+        /// <exception cref="PwfRefusedException">The server refused (for example <c>SESSION_EXPIRED</c>, <c>NOT_FOUND</c>, <c>RATE_LIMITED</c>).</exception>
+        /// <exception cref="PwfSecurityException">The bytes do not match the SHA-256 the server sent.</exception>
+        public Task<byte[]> GetResourceAsync(string name, CancellationToken cancellationToken = default(CancellationToken))
+        {
+            return GetResourceAsync(name, cancellationToken, requireModule: false);
+        }
+
+        private async Task<byte[]> GetResourceAsync(string name, CancellationToken cancellationToken, bool requireModule)
+        {
+            if (!IsSignedIn) throw new InvalidOperationException("No open session — call LoginAsync or AccountLoginAsync first.");
+            if (string.IsNullOrEmpty(name)) throw new ArgumentException("A file name is required.", "name");
+            PwfResponse r = await PostEnvelopeAsync("/api/auth/resource.php", new Dictionary<string, object?>
+            {
+                ["session_id"] = SessionId,
+                ["name"] = name,
+            }, cancellationToken).ConfigureAwait(false);
+            if (!r.Success) throw new PwfRefusedException(r);
+            if (requireModule && !r.GetBoolean("is_module", false))
+                throw new PwfSecurityException("\"" + name + "\" is not a module. Add it in the panel as a .NET module.");
+            byte[] data = Convert.FromBase64String(r.GetString("data") ?? string.Empty);
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            {
+                string hex = BitConverter.ToString(sha.ComputeHash(data)).Replace("-", string.Empty).ToLowerInvariant();
+                if (!string.Equals(hex, r.GetString("sha256"), StringComparison.OrdinalIgnoreCase))
+                    throw new PwfSecurityException("The protected file does not match its SHA-256.");
+            }
+            return data;
+        }
+
+        /// <summary>
+        /// Loads a .NET module from memory: a dll you added in the panel (App settings → Files, "A .NET module").
+        /// The module is not in your update: the server gives it to a signed-in program only, with this customer's mark in
+        /// it, and it is loaded straight from the bytes, never written to disk. A copy of your program that skipped the
+        /// sign-in has nothing to load. Put the part of the program that matters in the module, and call it by reflection
+        /// or through an interface your program already knows.
+        /// </summary>
+        /// <param name="name">The name you gave the module in the panel, e.g. "Core.dll".</param>
+        /// <param name="cancellationToken">Cancels the request.</param>
+        /// <returns>The loaded assembly.</returns>
+        /// <exception cref="InvalidOperationException">No open session.</exception>
+        /// <exception cref="PwfRefusedException">The server refused (for example <c>SESSION_EXPIRED</c>, <c>NOT_FOUND</c>).</exception>
+        /// <exception cref="PwfSecurityException">The bytes do not match the SHA-256 the server sent, or the file is not a module.</exception>
+        public async Task<System.Reflection.Assembly> LoadModuleAsync(string name, CancellationToken cancellationToken = default(CancellationToken))
+        {
+            byte[] bytes = await GetResourceAsync(name, cancellationToken, requireModule: true).ConfigureAwait(false);
+            return System.Reflection.Assembly.Load(bytes);
+        }
+
+        // ─────────────────── add-ons ───────────────────
+
+        /// <summary>
+        /// Adds an add-on key on the session the customer is signed in with (a licence key or an account): the add-on is
+        /// theirs at once, with the key's length or for good, and <see cref="Addons"/> is updated. No second sign-in. An
+        /// add-on key never signs in by itself. A second key of the same add-on adds its days on top.
+        /// </summary>
+        /// <param name="addonKey">The add-on key the customer typed (any letter case).</param>
+        /// <param name="cancellationToken">Cancels the request.</param>
+        /// <returns>The add-on the key unlocked, with its new end date.</returns>
+        /// <exception cref="InvalidOperationException">No open session.</exception>
+        /// <exception cref="PwfRefusedException">
+        /// The server refused: <see cref="PwfErrorCodes.AddonKeyNotFound"/>, <see cref="PwfErrorCodes.AddonKeyUsed"/>,
+        /// <see cref="PwfErrorCodes.AddonUnavailable"/>, <see cref="PwfErrorCodes.SessionExpired"/>. Its message is safe to
+        /// show the customer.
+        /// </exception>
+        public async Task<PwfAddon> RedeemAddonAsync(string addonKey, CancellationToken cancellationToken = default(CancellationToken))
+        {
+            if (!IsSignedIn) throw new InvalidOperationException("No open session — call LoginAsync or AccountLoginAsync first.");
+            if (string.IsNullOrWhiteSpace(addonKey)) throw new ArgumentException("An add-on key is required.", nameof(addonKey));
+            PwfResponse r = await PostEnvelopeAsync("/api/auth/redeem-addon.php", new Dictionary<string, object?>
+            {
+                ["session_id"] = SessionId,
+                ["addon_key"] = addonKey.Trim(),
+            }, cancellationToken).ConfigureAwait(false);
+            if (!r.Success) throw new PwfRefusedException(r);
+            if (PwfAddon.Has(r)) _addons = PwfAddon.ListFrom(r);
+            if (r.TryGetProperty("addon", out JsonElement one))
+            {
+                PwfAddon? added = PwfAddon.From(one);
+                if (added != null) return added;
+            }
+            throw new PwfSecurityException("The reply did not name the add-on.");
+        }
+
+        /// <summary>
+        /// Asks the server for the add-ons the signed-in customer has and updates <see cref="Addons"/>. Sign-in and every
+        /// heartbeat bring the same list, so this is rarely needed.
+        /// </summary>
+        /// <param name="cancellationToken">Cancels the request.</param>
+        /// <exception cref="InvalidOperationException">No open session.</exception>
+        /// <exception cref="PwfRefusedException">The server refused (for example <c>SESSION_EXPIRED</c>).</exception>
+        public async Task<IReadOnlyList<PwfAddon>> GetAddonsAsync(CancellationToken cancellationToken = default(CancellationToken))
+        {
+            if (!IsSignedIn) throw new InvalidOperationException("No open session — call LoginAsync or AccountLoginAsync first.");
+            PwfResponse r = await PostEnvelopeAsync("/api/auth/addons.php", new Dictionary<string, object?>
+            {
+                ["session_id"] = SessionId,
+            }, cancellationToken).ConfigureAwait(false);
+            if (!r.Success) throw new PwfRefusedException(r);
+            _addons = PwfAddon.ListFrom(r);
+            return _addons;
+        }
+
+        // A heartbeat's list: kept, and AddonsChanged raised when the codes or end dates differ from the last one.
+        private void TakeAddons(IReadOnlyList<PwfAddon> fresh, SynchronizationContext? eventContext)
+        {
+            IReadOnlyList<PwfAddon> old = _addons;
+            _addons = fresh;
+            if (SameAddons(old, fresh)) return;
+            if (eventContext != null)
+            {
+                int started = 0;
+                try
+                {
+                    eventContext.Post(_ =>
+                    {
+                        Interlocked.Exchange(ref started, 1);
+                        AddonsChanged?.Invoke(this, EventArgs.Empty);
+                    }, null);
+                    return;
+                }
+                catch (Exception) when (Volatile.Read(ref started) == 0)
+                {
+                    // the captured context no longer accepts work: raise it right here instead
+                }
+            }
+            AddonsChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        private static bool SameAddons(IReadOnlyList<PwfAddon> a, IReadOnlyList<PwfAddon> b)
+        {
+            if (a.Count != b.Count) return false;
+            for (int i = 0; i < a.Count; i++)
+            {
+                if (!string.Equals(a[i].Code, b[i].Code, StringComparison.Ordinal) || a[i].ExpiresAt != b[i].ExpiresAt) return false;
+            }
+            return true;
         }
 
         // ─────────────────── user variables ───────────────────
@@ -672,7 +864,9 @@ namespace PWFAuth
             {
                 SessionId = response.GetString("session_id");
                 LicenseKey = response.GetString("license_key");
+                SupportId = SupportIdFrom(response);
                 HeartbeatIntervalSeconds = Math.Max(5, response.GetInt32("heartbeat_interval", 30));
+                _addons = PwfAddon.ListFrom(response);
             }
             return response;
         }
@@ -1101,9 +1295,24 @@ namespace PWFAuth
             return "PWFAuth-dotnet/" + version + " (+https://pwfauth.com)";
         }
 
+        /// <summary>user.support_id of a sign-in reply, or null (an older server, or none sent).</summary>
+        private static string? SupportIdFrom(PwfResponse response)
+        {
+            JsonElement root = response.Root, user, sid;
+            if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("user", out user) && user.ValueKind == JsonValueKind.Object
+                && user.TryGetProperty("support_id", out sid) && sid.ValueKind == JsonValueKind.String)
+            {
+                string value = sid.GetString() ?? string.Empty;
+                return value.Length > 0 ? value : null;
+            }
+            return null;
+        }
+
         private void EndSession(string errorCode, string message, SynchronizationContext? eventContext)
         {
             SessionId = null;
+            SupportId = null;
+            _addons = new List<PwfAddon>().AsReadOnly();
             var args = new SessionEndedEventArgs(errorCode, message);
 
             if (eventContext != null)
