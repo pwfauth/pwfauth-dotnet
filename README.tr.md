@@ -3,19 +3,21 @@
 
 # .NET için PWF Auth
 
-## 1.8.0 kurulumu
+## 1.10.0 kurulumu
 
-1.8.0, **eklentileri** (add-ons) ekler: oturum açmış müşterinin aynı oturumda bir eklenti anahtarıyla açtığı
-ek içerik (`RedeemAddonAsync`, `Addons`, `HasAddon`, `AddonsChanged`). Ayrıca **korumalı dosyalar ve modüller**
-gelir (`GetResourceAsync`, `LoadModuleAsync`). 1.7.0 kullanıcı değişkenlerini eklemişti. Ayrıntılar için
-[CHANGELOG.md](CHANGELOG.md) dosyasına bakın
+1.10.0, Windows'taki her programda, 32 bit ya da 64 bit, aynı makine kimliğini okur: doğrudan kayıt defterinden
+MachineGuid. Önceden 32 bit bir program ("Prefer 32-bit" açık bir .NET Framework uygulaması, WinForms'un varsayılanı)
+bu değeri göremiyor ve makine adını gönderiyordu. MachineGuid'i olmayan bir bilgisayar artık oturum açarken
+`PwfHardwareIdException` hatası verir. Eski bir sürümün gönderdiği kimliğe hâlâ bağlı olan bir anahtar, hesap veya
+deneme ilk oturum açışta yeni kimliğe taşınır. 1.9.0 Support ID'yi, 1.8.0 eklentileri ve korumalı dosyaları eklemişti.
+Ayrıntılar için [CHANGELOG.md](CHANGELOG.md) dosyasına bakın
 
 
 PWF Auth yanıtlarını artık yeni bir anahtarla imzalıyor. PWFAuth 1.5.0 ve sonraki sürümler bu anahtarı sabitler (pin);
 **1.4.0 güncel sunucuyla iletişim kuramaz**, bu yüzden paketi güncelleyip uygulamanızı yeniden derleyin
 
 ```sh
-dotnet add package PWFAuth --version 1.8.0
+dotnet add package PWFAuth --version 1.10.0
 ```
 
 1.6.0, pwfauth.com adını engelleyen ağlarda (BAE'de Etisalat) da çalışır: bir istek hiç yanıt alamazsa
@@ -484,9 +486,18 @@ if (check.GetBoolean("update_available", false) &&
 
 ## Donanım kimliği
 
-`HardwareId.Get()`, Windows'ta kriptografi MachineGuid değerini, Linux'ta `/etc/machine-id` dosyasını, macOS'te
-ise platform UUID'sini okur; bunlar alınamazsa makine adını kullanır. Windows 11 24H2'de kaldırılan `wmic` aracını
-kullanmaz. Farklı bir bağlama politikasına ihtiyacınız olduğunda bu değeri kendiniz belirleyin:
+`HardwareId.Get()`, Windows'ta kriptografi MachineGuid değerini kayıt defterinin 64 bit görünümünden, doğrudan kayıt
+defteri API'si ile okur; böylece 32 bit bir program da 64 bit bir programla aynı kimliği alır ve PATH'te veya çalışma
+klasöründe bulunan bir `reg.exe` onun yerine cevap veremez. Linux `/etc/machine-id` değerini, macOS platform UUID'sini
+gönderir; makine kimliği olmayan bir Linux sistemi (bazı konteynerlerde olduğu gibi) makine adını gönderir. Windows 11
+24H2'de kaldırılan `wmic` aracını kullanmaz. Windows MachineGuid vermediğinde `LoginAsync`, `AccountLoginAsync` ve
+`CreateTrialAsync`, başka bilgisayarların da paylaşabileceği uydurma bir kimlik göndermek yerine `PwfHardwareIdException`
+hatası verir
+
+1.9.0'a kadar 64 bit Windows üzerindeki 32 bit programlar makine adını gönderiyordu. 1.10.0'dan itibaren istemci oturum
+açarken bu eski kimliği `hwid_prev` olarak birlikte gönderir; sunucu da hâlâ ona bağlı olan anahtarı, hesabı veya
+kullanılmış denemeyi bir kez yeni kimliğe taşır. Güncellemeyi yayımladığınızda müşterileriniz cihaz haklarını korur.
+Farklı bir bağlama politikasına ihtiyacınız olduğunda bu değeri kendiniz belirleyin:
 
 ```csharp
 var client = new PwfClient(new PwfClientOptions

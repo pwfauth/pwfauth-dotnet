@@ -3,18 +3,21 @@
 
 # PWF Auth for .NET
 
-## Install 1.8.0
+## Install 1.10.0
 
-1.8.0 adds **add-ons**: extra content the signed-in customer unlocks with an add-on key, on the same
-session (`RedeemAddonAsync`, `Addons`, `HasAddon`, `AddonsChanged`), and **protected files and modules**
-(`GetResourceAsync`, `LoadModuleAsync`). 1.7.0 added user variables. See [CHANGELOG.md](CHANGELOG.md)
+1.10.0 reads the same machine id in every program on Windows, 32-bit or 64-bit: the MachineGuid,
+straight from the registry. Before, a 32-bit program (a .NET Framework app with "Prefer 32-bit", the
+WinForms default) could not see it and sent the machine name. A PC without one now throws
+`PwfHardwareIdException` at sign-in, and a key, an account or a trial still bound to the id an older
+version sent moves to the new one at the first sign-in. 1.9.0 added the Support ID, 1.8.0 add-ons and
+protected files. See [CHANGELOG.md](CHANGELOG.md)
 
 
 PWF Auth signs its replies with a new key. PWFAuth 1.5.0 and newer pin it; **1.4.0 cannot talk to
 the current server**, so update and rebuild your application
 
 ```sh
-dotnet add package PWFAuth --version 1.8.0
+dotnet add package PWFAuth --version 1.10.0
 ```
 
 1.6.0 works on networks that block the name pwfauth.com (Etisalat in the UAE): when a request
@@ -488,10 +491,19 @@ if (check.GetBoolean("update_available", false) &&
 
 ## Hardware ID
 
-`HardwareId.Get()` reads the Windows cryptography MachineGuid, `/etc/machine-id` on
-Linux, or the platform UUID on macOS, and falls back to the machine name. It does not
-use `wmic`, which was removed in Windows 11 24H2. Override it when you need a different
-binding policy:
+`HardwareId.Get()` reads the Windows cryptography MachineGuid from the 64-bit view of the
+registry, through the registry API itself, so a 32-bit program gets the same id as a 64-bit
+one and no `reg.exe` found on the PATH or in the working folder can answer in its place.
+Linux sends `/etc/machine-id` and macOS its platform UUID; a Linux system without a machine
+id, as in some containers, sends its machine name. It does not use `wmic`, which was removed
+in Windows 11 24H2. When Windows gives no MachineGuid, `LoginAsync`, `AccountLoginAsync` and
+`CreateTrialAsync` throw `PwfHardwareIdException` rather than send a made-up id that other
+PCs could share
+
+Up to 1.9.0 a 32-bit program on 64-bit Windows sent the machine name. Since 1.10.0 that old
+id goes along as `hwid_prev` when the client signs in, and the server moves a key, an account
+or a used trial still bound to it to the new id, once. Your customers keep their device seat
+when you ship the update. Override the id when you need a different binding policy:
 
 ```csharp
 var client = new PwfClient(new PwfClientOptions

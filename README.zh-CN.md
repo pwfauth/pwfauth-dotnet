@@ -3,15 +3,15 @@
 
 # PWF Auth for .NET
 
-## 安装 1.8.0
+## 安装 1.10.0
 
-1.8.0 新增了**附加内容（Add-ons）**：已登录的客户可以在同一个会话中用附加内容密钥解锁额外内容（`RedeemAddonAsync`、`Addons`、`HasAddon`、`AddonsChanged`），以及**受保护的文件和模块**（`GetResourceAsync`、`LoadModuleAsync`）。1.7.0 新增了用户变量。详见 [CHANGELOG.md](CHANGELOG.md)
+1.10.0 在 Windows 上的每个程序中都读取相同的机器 ID，无论是 32 位还是 64 位：直接从注册表读取 MachineGuid。以前，32 位程序（启用了“首选 32 位”（Prefer 32-bit）的 .NET Framework 应用，这是 WinForms 的默认设置）读不到它，于是发送的是机器名。现在，没有 MachineGuid 的电脑在登录时会抛出 `PwfHardwareIdException`；仍绑定在旧版本所发送 ID 上的密钥、账户或试用，会在第一次登录时迁移到新 ID。1.9.0 新增了 Support ID，1.8.0 新增了附加内容和受保护的文件。详见 [CHANGELOG.md](CHANGELOG.md)
 
 
 PWF Auth 现在使用新的密钥为响应签名。PWFAuth 1.5.0 及更高版本内置并固定（pin）了这个公钥；**1.4.0 已无法与当前服务器通信**，请升级 SDK 并重新构建你的应用
 
 ```sh
-dotnet add package PWFAuth --version 1.8.0
+dotnet add package PWFAuth --version 1.10.0
 ```
 
 1.6.0 可以在屏蔽 pwfauth.com 域名的网络（例如阿联酋的 Etisalat）上正常工作：当某个请求完全收不到响应时，SDK 会改用 `https://pwfauth.net` 访问同一台服务器。1.5.2 在连接于收到任何响应之前就断开时（Windows 错误 10054）会自动重发一次请求。详见 [CHANGELOG.md](CHANGELOG.md)
@@ -397,7 +397,9 @@ if (check.GetBoolean("update_available", false) &&
 
 ## 硬件 ID
 
-`HardwareId.Get()` 在 Windows 上读取系统加密配置中的 MachineGuid，在 Linux 上读取 `/etc/machine-id`，在 macOS 上读取平台 UUID，都读取不到时回退为机器名。它不依赖 `wmic`（Windows 11 24H2 已移除该工具）。如果需要不同的绑定策略，可以自行覆盖：
+`HardwareId.Get()` 在 Windows 上通过注册表 API 本身，从注册表的 64 位视图读取系统加密配置中的 MachineGuid，因此 32 位程序与 64 位程序得到相同的 ID，在 PATH 或工作文件夹中找到的 `reg.exe` 也无法冒充它作答。Linux 发送 `/etc/machine-id`，macOS 发送平台 UUID；没有机器 ID 的 Linux 系统（例如某些容器）发送其机器名。它不依赖 `wmic`（Windows 11 24H2 已移除该工具）。当 Windows 无法提供 MachineGuid 时，`LoginAsync`、`AccountLoginAsync` 和 `CreateTrialAsync` 会抛出 `PwfHardwareIdException`，而不是发送一个可能与其他电脑相同的伪造 ID
+
+在 1.9.0 及更早版本中，64 位 Windows 上的 32 位程序发送的是机器名。从 1.10.0 起，客户端登录时会把这个旧 ID 作为 `hwid_prev` 一并发送，服务器会把仍绑定在旧 ID 上的密钥、账户或已使用的试用迁移到新 ID，且只迁移一次。发布更新后，客户仍保留原来的设备名额。如果需要不同的绑定策略，可以自行覆盖：
 
 ```csharp
 var client = new PwfClient(new PwfClientOptions

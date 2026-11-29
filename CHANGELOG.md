@@ -1,5 +1,29 @@
 # Changelog
 
+## 1.10.0
+
+### Changed
+
+- **One machine id in every program on Windows.** The id is the MachineGuid of the 64-bit registry view, read through
+  the registry API itself (`RegOpenKeyExW` with `KEY_WOW64_64KEY`, no extra package). A 32-bit program on 64-bit
+  Windows, which is what a .NET Framework app with "Prefer 32-bit" (the WinForms default) is, now sends the same id as
+  a 64-bit one and as the Python and Node clients. Before, the client ran `reg` found on the PATH or in the working
+  folder: in a 32-bit process that reads the 32-bit view, where MachineGuid is missing, so it sent the machine name
+- **No stand-in.** When Windows gives no MachineGuid, `HardwareId.Get()` throws `PwfHardwareIdException` (a
+  `PwfException`) instead of returning the machine name, or `"unknown-machine"` when even that failed, which other PCs
+  share. `PwfClient` no longer reads the id in its constructor: `HardwareId` is read on first use, so `LoginAsync`,
+  `AccountLoginAsync` and `CreateTrialAsync` throw it. Linux sends `/etc/machine-id`, macOS its platform UUID
+  (`/usr/sbin/ioreg` by its full path), and a Linux system without a machine id (some containers) its machine name
+
+### Added
+
+- **Customers keep their seat.** When this PC sent another id under 1.9.0 or older, `LoginAsync`, `AccountLoginAsync`
+  and `CreateTrialAsync` send it along as `hwid_prev`, and the server moves a key, an account or a used trial still
+  bound to it to the new id, once. `HardwareId.GetPrevious()` returns that old id (null when there is none). Nothing is
+  sent when you set `PwfClientOptions.HardwareId` yourself
+
+Same signing key, same API otherwise: `dotnet add package PWFAuth --version 1.10.0`
+
 ## 1.9.0
 
 ### Added

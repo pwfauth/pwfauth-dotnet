@@ -29,7 +29,7 @@ namespace PWFAuth
 
         /// <summary>
         /// Machine identifier to bind the license to. Leave null to use
-        /// <see cref="PWFAuth.HardwareId.Get"/>.
+        /// <see cref="PWFAuth.HardwareId.Get"/>, read the first time a call sends it
         /// </summary>
         public string? HardwareId { get; set; }
 

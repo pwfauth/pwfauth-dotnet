@@ -14,6 +14,10 @@ history was rewritten for this release.
 
 - Only https://pwfauth.com is accepted. Other self-hosted/staging/custom origins are rejected.
 - 1.5.0 pins a new server signing key. Applications built with 1.4.0 must be rebuilt with 1.5.0.
+- 1.10.0 reads the Windows MachineGuid through the registry API and never falls back to the machine name.
+  `HardwareId.Get()` throws `PwfHardwareIdException` on a Windows PC without one, and `PwfClient.HardwareId` is read on
+  first use, so the constructor never throws it. A 32-bit build now sends the MachineGuid; the machine name it sent
+  before goes along as `hwid_prev` at sign-in and the server moves the binding once
 - Every HTTP reply must be signed by the production response-signing key. Unsigned
   mock servers, proxies and CDN error pages fail closed with a security exception.
 - Shared-secret encryption alone no longer authenticates a response.

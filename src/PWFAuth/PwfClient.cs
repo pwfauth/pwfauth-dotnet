@@ -88,9 +88,10 @@ namespace PWFAuth
             // A caller's HttpClient is left alone: setting Timeout throws once it has sent a
             // request, and the caller may depend on the value it already has.
             _http = httpClient ?? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = options.Timeout };
-            HardwareId = string.IsNullOrWhiteSpace(options.HardwareId)
-                ? PWFAuth.HardwareId.Get()
-                : options.HardwareId!;
+            // Read on first use: a PC without a machine id throws PwfHardwareIdException from the first call that sends
+            // it, where the program already handles PwfException, and never from this constructor
+            _ownHardwareId = !string.IsNullOrWhiteSpace(options.HardwareId);
+            _hardwareId = _ownHardwareId ? options.HardwareId : null;
         }
 
         /// <summary>
@@ -123,8 +124,33 @@ namespace PWFAuth
         /// <summary>The current session id, or null when signed out.</summary>
         public string? SessionId { get; private set; }
 
-        /// <summary>The machine identifier this client binds licenses to.</summary>
-        public string HardwareId { get; }
+        private string? _hardwareId;
+        private readonly bool _ownHardwareId;
+
+        /// <summary>
+        /// The machine identifier this client binds licenses to: <see cref="PwfClientOptions.HardwareId"/>, else
+        /// <see cref="PWFAuth.HardwareId.Get"/>, read the first time a call sends it
+        /// </summary>
+        /// <exception cref="PwfHardwareIdException">No id could be read from this machine</exception>
+        public string HardwareId => _hardwareId ??= PWFAuth.HardwareId.Get();
+
+        /// <summary>
+        /// <c>hwid</c>, plus <c>hwid_prev</c> when 1.9.0 and older sent another id from this PC (see
+        /// <see cref="PWFAuth.HardwareId.GetPrevious"/>): the server then moves a key, an account or a trial bound to the
+        /// old id to this one, once
+        /// </summary>
+        private Dictionary<string, object?> WithMachine(Dictionary<string, object?> body)
+        {
+            string hwid = HardwareId;
+            body["hwid"] = hwid;
+            if (!_ownHardwareId)
+            {
+                string? previous = PWFAuth.HardwareId.GetPrevious();
+                if (!string.IsNullOrEmpty(previous) && !string.Equals(previous, hwid, StringComparison.Ordinal))
+                    body["hwid_prev"] = previous;
+            }
+            return body;
+        }
 
         /// <summary>Seconds between heartbeats, as dictated by the login response.</summary>
         public int HeartbeatIntervalSeconds { get; private set; } = 30;
@@ -179,15 +205,15 @@ namespace PWFAuth
         /// </exception>
         /// <exception cref="PwfHttpException">The server could not be reached or answered with no API payload.</exception>
         /// <exception cref="PwfCryptoException">The encrypted reply failed verification (wrong app secret, or this machine's clock is off).</exception>
+        /// <exception cref="PwfHardwareIdException">This machine has no id to bind the key to</exception>
         public async Task<PwfResponse> LoginAsync(string licenseKey, CancellationToken cancellationToken = default(CancellationToken))
         {
             if (string.IsNullOrWhiteSpace(licenseKey)) throw new ArgumentException("License key is required.", nameof(licenseKey));
 
-            PwfResponse response = await PostEnvelopeAsync("/api/auth/login.php", new Dictionary<string, object?>
+            PwfResponse response = await PostEnvelopeAsync("/api/auth/login.php", WithMachine(new Dictionary<string, object?>
             {
                 ["license_key"] = licenseKey,
-                ["hwid"] = HardwareId,
-            }, cancellationToken).ConfigureAwait(false);
+            }), cancellationToken).ConfigureAwait(false);
 
             if (response.Success)
             {
@@ -739,12 +765,11 @@ namespace PWFAuth
         /// when they are off the reply carries <see cref="PwfErrorCodes.TrialDisabled"/>.
         /// </summary>
         /// <param name="cancellationToken">Cancels the request.</param>
-        public Task<PwfResponse> CreateTrialAsync(CancellationToken cancellationToken = default(CancellationToken))
+        /// <exception cref="PwfHardwareIdException">This machine has no id to bind the trial to</exception>
+        public async Task<PwfResponse> CreateTrialAsync(CancellationToken cancellationToken = default(CancellationToken))
         {
-            return PostPlainAsync("/api/auth/trial.php", new Dictionary<string, object?>
-            {
-                ["hwid"] = HardwareId,
-            }, cancellationToken);
+            return await PostPlainAsync("/api/auth/trial.php", WithMachine(new Dictionary<string, object?>()),
+                cancellationToken).ConfigureAwait(false);
         }
 
         /// <summary>
@@ -853,12 +878,11 @@ namespace PWFAuth
         {
             if (string.IsNullOrWhiteSpace(username)) throw new ArgumentException("Username is required.", nameof(username));
 
-            PwfResponse response = await PostPlainAsync("/api/auth/account-login.php", new Dictionary<string, object?>
+            PwfResponse response = await PostPlainAsync("/api/auth/account-login.php", WithMachine(new Dictionary<string, object?>
             {
                 ["username"] = username,
                 ["password"] = password,
-                ["hwid"] = HardwareId,
-            }, cancellationToken).ConfigureAwait(false);
+            }), cancellationToken).ConfigureAwait(false);
 
             if (response.Success)
             {

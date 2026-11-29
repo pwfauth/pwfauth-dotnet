@@ -77,6 +77,22 @@ namespace PWFAuth
     }
 
     /// <summary>
+    /// This machine has no id to bind a license to: Windows gave no MachineGuid, or a Linux or macOS system has neither
+    /// a machine id nor a machine name. Thrown by <see cref="HardwareId.Get"/> and by the first call that sends the id
+    /// (<see cref="PwfClient.LoginAsync"/>, <see cref="PwfClient.AccountLoginAsync"/>,
+    /// <see cref="PwfClient.CreateTrialAsync"/> ...) rather than sending a stand-in that other PCs could share. A
+    /// program with an id of its own passes it as <see cref="PwfClientOptions.HardwareId"/>
+    /// </summary>
+    public class PwfHardwareIdException : PwfException
+    {
+        /// <summary>Creates the exception</summary>
+        public PwfHardwareIdException(string message) : base(message) { }
+
+        /// <summary>Creates the exception with the underlying cause</summary>
+        public PwfHardwareIdException(string message, Exception innerException) : base(message, innerException) { }
+    }
+
+    /// <summary>
     /// The license server answered, and refused: thrown by the typed calls that return a value
     /// instead of a <see cref="PwfResponse"/> (the user-variable calls). <see cref="ErrorCode"/>
     /// is the server's code (for example <c>SESSION_EXPIRED</c>, <c>INVALID_NAME</c>,
