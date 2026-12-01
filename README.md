@@ -3,9 +3,10 @@
 
 # PWF Auth for .NET
 
-## Install 1.11.0
+## Install 1.11.1
 
-1.11.0 checks the second version of signed replies (PWF-REPLY-V2): the server's signature also
+1.11.1 refuses a reply larger than any reply the server sends, and a heartbeat failure it does not
+know no longer keeps the session alive. 1.11.0 checks the second version of signed replies (PWF-REPLY-V2): the server's signature also
 covers the query string, the `Authorization` header and the app secret of each request, so a proxy
 that changes one of them on the way gets a reply the SDK refuses. 1.10.0 reads the same machine id in every program on Windows, 32-bit or 64-bit: the MachineGuid,
 straight from the registry. Before, a 32-bit program (a .NET Framework app with "Prefer 32-bit", the
@@ -19,7 +20,7 @@ PWF Auth signs its replies with a new key. PWFAuth 1.5.0 and newer pin it; **1.4
 the current server**, so update and rebuild your application
 
 ```sh
-dotnet add package PWFAuth --version 1.11.0
+dotnet add package PWFAuth --version 1.11.1
 ```
 
 1.6.0 works on networks that block the name pwfauth.com (Etisalat in the UAE): when a request
@@ -163,6 +164,8 @@ thread* below
 * A beat answered with a plain, unencrypted "success" did not come from the license
   server, so it counts as a failed beat — a proxy answering in the server's place cannot
   keep the application running either
+* Since 1.11.1 only an encrypted success counts as an answer: an encrypted failure the
+  client does not know (a code added later, a server error) is a failed beat too
 
 ### The kill switch cannot be dodged by changing the clock
 

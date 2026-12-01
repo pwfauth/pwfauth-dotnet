@@ -49,9 +49,9 @@ namespace PWFAuth
         /// when the server refused them because this computer's clock is wrong. Defaults to 3.
         /// </summary>
         /// <remarks>
-        /// After independent signature verification, only an encrypted session reply
-        /// counts as an answer. No reply, a reply that fails verification and a plain refusal all
-        /// count as unanswered (plain HTTP 429 has its own budget,
+        /// After independent signature verification, only an encrypted success counts as an
+        /// answer. No reply, a reply that fails verification, a plain refusal and (since 1.11.1) an
+        /// encrypted failure this client does not know all count as unanswered (HTTP 429 has its own budget,
         /// <see cref="MaxRateLimitedBeats"/>). Do not set this to a very large number. The
         /// server drops the session on its own timeout regardless; if the client keeps running
         /// while the server is unreachable, blocking the license domain in a firewall — or
@@ -69,8 +69,8 @@ namespace PWFAuth
         /// behind a shared IP (an office, a mobile carrier, a VPN) can be throttled
         /// legitimately, and that should not sign them out within a minute or two. It still
         /// has to run out — a proxy answering every beat with 429 would otherwise keep the
-        /// application running forever. Only an encrypted reply from the license server
-        /// starts the count over.
+        /// application running forever. Only an encrypted success from the license server
+        /// starts the count over
         /// </remarks>
         public int MaxRateLimitedBeats { get; set; } = 10;
 

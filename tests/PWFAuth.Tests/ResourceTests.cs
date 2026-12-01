@@ -42,6 +42,17 @@ namespace PWFAuth.Tests
         private static byte[] ModuleBytes() => File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "module", "PWFAuth.TestModule.dll"));
 
         [Fact]
+        public async Task GetResource_TakesAFileOfSeveralMB_UnderItsOwn24MBLimit()
+        {
+            // 1.11.1: every other reply stops at 4 MB; this one carries the file, base64 twice
+            byte[] file = new byte[6 * 1024 * 1024];
+            new Random(7).NextBytes(file);
+            using Rig rig = await SignedInRig(_ => FakeServer.Enveloped(Reply("big.pak", file, false)));
+
+            Assert.Equal(file, await rig.Client.GetResourceAsync("big.pak"));
+        }
+
+        [Fact]
         public async Task GetResource_PostsSessionAndName_AndReturnsTheBytes()
         {
             byte[] file = { 1, 2, 3, 4, 5 };

@@ -150,6 +150,23 @@ namespace PWFAuth.Tests
             return FakeServer.Enveloped("{\"success\":false,\"error_code\":\"SOMETHING_NEW\",\"message\":\"Try again later.\"}");
         }
 
+        // fail_internal() on the server: an encrypted 500 with no code
+        private static HttpResponseMessage EncryptedServerError()
+        {
+            return FakeServer.Enveloped("{\"success\":false,\"message\":\"Something went wrong. Please try again\"}",
+                HttpStatusCode.InternalServerError);
+        }
+
+        private static HttpResponseMessage EncryptedRateLimited()
+        {
+            return FakeServer.Enveloped("{\"success\":false,\"error_code\":\"RATE_LIMITED\",\"message\":\"Slow down\"}");
+        }
+
+        private static HttpResponseMessage OversizedReply()
+        {
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(new byte[4 * 1024 * 1024 + 1]) };
+        }
+
         private static HttpResponseMessage Page(HttpStatusCode status, string html)
         {
             return new HttpResponseMessage(status) { Content = new StringContent(html, Encoding.UTF8, "text/html") };
@@ -269,13 +286,64 @@ namespace PWFAuth.Tests
             AssertSurvived(await RunAsync(Times(9, PlainRateLimited).Append(EncryptedOk).Concat(Times(9, PlainRateLimited)).ToArray()));
         }
 
+        // 1.11.1: up to 1.11.0 an encrypted failure with a code the client does not know started every count over, so a
+        // server that never confirmed the session again left the app running for good
         [Fact]
-        public async Task AnEncryptedUnknownCode_StaysTransient_AndStartsTheCountOver()
+        public async Task AnEncryptedUnknownCode_IsNotAnAnswer()
+        {
+            AssertEnded(await RunAsync(EncryptedUnknownFailure, EncryptedUnknownFailure, EncryptedUnknownFailure),
+                PwfErrorCodes.NetworkLost, NetworkLostMessage, afterBeats: 3);
+        }
+
+        [Fact]
+        public async Task PlainRefusals_AndAnEncryptedUnknownCode_AddUp()
+        {
+            AssertEnded(await RunAsync(PlainRefusal, PlainRefusal, EncryptedUnknownFailure),
+                PwfErrorCodes.NetworkLost, NetworkLostMessage, afterBeats: 3);
+        }
+
+        [Fact]
+        public async Task ClockRefusals_ThenAnEncryptedUnknownCode_AreNetworkLost()
+        {
+            // the encrypted reply shows the clock was fine on the last beat
+            AssertEnded(await RunAsync(ClockRefusal, ClockRefusal, EncryptedUnknownFailure),
+                PwfErrorCodes.NetworkLost, NetworkLostMessage, afterBeats: 3);
+        }
+
+        [Fact]
+        public async Task EncryptedUnknownCodes_BrokenUpByAnEncryptedSuccess_NeverAddUp()
         {
             AssertSurvived(await RunAsync(
-                PlainRefusal, PlainRefusal, EncryptedUnknownFailure,
-                PlainRefusal, PlainRefusal, EncryptedUnknownFailure,
-                EncryptedUnknownFailure, EncryptedUnknownFailure, EncryptedUnknownFailure));
+                EncryptedUnknownFailure, EncryptedUnknownFailure, EncryptedOk,
+                EncryptedUnknownFailure, EncryptedUnknownFailure, EncryptedOk,
+                EncryptedUnknownFailure, EncryptedUnknownFailure));
+        }
+
+        [Fact]
+        public async Task AnEncryptedServerErrorWithNoCode_IsNotAnAnswer()
+        {
+            AssertEnded(await RunAsync(Times(3, EncryptedServerError)), PwfErrorCodes.NetworkLost, NetworkLostMessage, afterBeats: 3);
+        }
+
+        [Fact]
+        public async Task EncryptedRateLimited_UsesThe429Budget()
+        {
+            AssertSurvived(await RunAsync(Times(9, EncryptedRateLimited)));
+            AssertEnded(await RunAsync(Times(10, EncryptedRateLimited)), PwfErrorCodes.NetworkLost, NetworkLostMessage, afterBeats: 10);
+        }
+
+        [Fact]
+        public async Task EncryptedUnknownCodes_AndRateLimits_DoNotResetEachOther()
+        {
+            AssertEnded(await RunAsync(
+                EncryptedUnknownFailure, EncryptedRateLimited, EncryptedUnknownFailure, EncryptedRateLimited, EncryptedUnknownFailure),
+                PwfErrorCodes.NetworkLost, NetworkLostMessage, afterBeats: 5);
+        }
+
+        [Fact]
+        public async Task AReplyTooLarge_IsNotAnAnswer()
+        {
+            AssertEnded(await RunAsync(Times(3, OversizedReply)), PwfErrorCodes.NetworkLost, NetworkLostMessage, afterBeats: 3);
         }
 
         [Fact]

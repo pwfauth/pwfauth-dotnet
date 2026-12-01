@@ -3,9 +3,9 @@
 
 # .NET için PWF Auth
 
-## 1.11.0 kurulumu
+## 1.11.1 kurulumu
 
-1.11.0, imzalı yanıtların ikinci sürümünü (PWF-REPLY-V2) doğrular: sunucunun imzası artık her isteğin sorgu dizesini (query string), `Authorization` başlığını ve uygulama gizli anahtarını da kapsar; bunlardan birini yolda değiştiren bir proxy, SDK'nın reddettiği bir yanıt alır. 1.10.0, Windows'taki her programda, 32 bit ya da 64 bit, aynı makine kimliğini okur: doğrudan kayıt defterinden
+1.11.1, sunucunun gönderdiği her yanıttan büyük olan bir yanıtı reddeder ve tanımadığı bir heartbeat hatası artık oturumu açık tutmaz. 1.11.0, imzalı yanıtların ikinci sürümünü (PWF-REPLY-V2) doğrular: sunucunun imzası artık her isteğin sorgu dizesini (query string), `Authorization` başlığını ve uygulama gizli anahtarını da kapsar; bunlardan birini yolda değiştiren bir proxy, SDK'nın reddettiği bir yanıt alır. 1.10.0, Windows'taki her programda, 32 bit ya da 64 bit, aynı makine kimliğini okur: doğrudan kayıt defterinden
 MachineGuid. Önceden 32 bit bir program ("Prefer 32-bit" açık bir .NET Framework uygulaması, WinForms'un varsayılanı)
 bu değeri göremiyor ve makine adını gönderiyordu. MachineGuid'i olmayan bir bilgisayar artık oturum açarken
 `PwfHardwareIdException` hatası verir. Eski bir sürümün gönderdiği kimliğe hâlâ bağlı olan bir anahtar, hesap veya
@@ -17,7 +17,7 @@ PWF Auth yanıtlarını artık yeni bir anahtarla imzalıyor. PWFAuth 1.5.0 ve s
 **1.4.0 güncel sunucuyla iletişim kuramaz**, bu yüzden paketi güncelleyip uygulamanızı yeniden derleyin
 
 ```sh
-dotnet add package PWFAuth --version 1.11.0
+dotnet add package PWFAuth --version 1.11.1
 ```
 
 1.6.0, pwfauth.com adını engelleyen ağlarda (BAE'de Etisalat) da çalışır: bir istek hiç yanıt alamazsa
@@ -161,6 +161,8 @@ SessionEnded* bölümüne bakın
   uygulamanın sonsuza kadar çalışmasını sağlardı
 * Düz, şifrelenmemiş bir "başarılı" yanıtı alan bir heartbeat lisans sunucusuyla konuşmamıştır; bu yüzden
   başarısız heartbeat sayılır. Sunucunun yerine yanıt veren bir proxy de uygulamayı çalışır durumda tutamaz
+* 1.11.1 sürümünden beri yalnızca şifreli ve başarılı bir yanıt cevap sayılır: istemcinin tanımadığı şifreli bir hata
+  (sonradan eklenen bir kod, bir sunucu hatası) da başarısız heartbeat sayılır
 
 ### Uzaktan durdurma, saati değiştirerek atlatılamaz
 

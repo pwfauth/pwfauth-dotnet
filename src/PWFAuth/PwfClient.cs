@@ -39,6 +39,13 @@ namespace PWFAuth
         private const int MaxResetReasonLength = 255;
 
         private const int TooManyRequests = 429;
+        // 1.11.1: the most a reply may weigh. Every reply is a few KB; a protected file is base64 inside the sealed
+        // reply, which is base64 again, so the 10 MB the server keeps at most comes to about 18 MB. The C++ client's
+        // limits
+        private const long MaxReplyBytes = 4 * 1024 * 1024;
+        private const string ResourcePath = "/api/auth/resource.php";
+        private const long MaxResourceReplyBytes = 24 * 1024 * 1024;
+        private const string TooLargeMessage = "The license server's reply is too large, so it cannot be trusted";
         private const string CryptoErrorCode = "CRYPTO_ERROR";   // the server could not verify the request
         private const string NetworkLostMessage =
             "Cannot reach the license server. Please check your connection and sign in again.";
@@ -260,10 +267,10 @@ namespace PWFAuth
         /// Starts the background heartbeat loop. It keeps the session alive AND obeys the
         /// owner's kill switch: a ban, pause, expiry, HWID reset, revoke or maintenance
         /// window raises <see cref="SessionEnded"/> on the next beat. So does losing the
-        /// server: only an encrypted reply counts as an answer, and
-        /// <see cref="PwfClientOptions.MaxHeartbeatFailures"/> beats in a row without one — no
-        /// reply, a forged "success" (see <see cref="PwfSecurityException"/>) or a plain
-        /// refusal — end the session with <see cref="PwfErrorCodes.NetworkLost"/>, or with
+        /// server: only an encrypted success counts as an answer, and
+        /// <see cref="PwfClientOptions.MaxHeartbeatFailures"/> beats in a row without one (no
+        /// reply, a forged "success" (see <see cref="PwfSecurityException"/>), a plain refusal or
+        /// a failure this client does not know) end the session with <see cref="PwfErrorCodes.NetworkLost"/>, or with
         /// <see cref="PwfErrorCodes.ClockSkew"/> when the server refused them because this
         /// computer's clock is wrong. Plain HTTP 429 replies have their own budget,
         /// <see cref="PwfClientOptions.MaxRateLimitedBeats"/>. Calling it twice is a no-op.
@@ -321,14 +328,13 @@ namespace PWFAuth
 
         private async Task HeartbeatLoopAsync(SynchronizationContext? eventContext, CancellationToken cancellationToken)
         {
-            // After signature verification, require an encrypted session reply.
-            // A signed plain refusal cannot confirm that the session is active. Every other outcome is an unanswered beat: no reply, a reply that fails
-            // verification, a forged plain "success" (PwfSecurityException), and plain
-            // refusals, which the server sends when it cannot verify the request at all. The
-            // commonest of those is its replay check rejecting a clock more than five minutes
-            // off; treating it as transient let an app whose clock was moved run forever,
-            // deaf to bans.
-            int unanswered = 0;      // beats in a row without an encrypted reply (not 429)
+            // Only an encrypted success confirms the session. Every other outcome is a beat without an answer: no
+            // reply, a reply that fails verification or is too large, a forged plain "success" (PwfSecurityException), a
+            // plain refusal (the server sends those when it cannot verify the request at all) and, since 1.11.1, an
+            // encrypted failure this client does not know. The commonest plain refusal is the replay check rejecting a
+            // clock more than five minutes off; treating it as transient let an app whose clock was moved run forever,
+            // deaf to bans
+            int unanswered = 0;      // beats in a row without an encrypted success (not 429)
             int plainRefusals = 0;   //   ...of which were plain refusals from the server
             int clockRefusals = 0;   //   ...of which blamed this computer's clock
             int rateLimited = 0;     // beats in a row answered with HTTP 429
@@ -396,13 +402,13 @@ namespace PWFAuth
                     continue;
                 }
 
-                // Encrypted: the server is reachable and the clock is fine. Every count starts
-                // over — and neither kind of failure ever resets the other, so alternating
-                // them cannot keep the loop alive either.
-                unanswered = plainRefusals = clockRefusals = rateLimited = 0;
+                // Encrypted: the server is reachable and the clock is fine
+                plainRefusals = clockRefusals = 0;
 
                 if (beat.Success)
                 {
+                    // A success: every count starts over
+                    unanswered = rateLimited = 0;
                     if (PwfAddon.Has(beat)) TakeAddons(PwfAddon.ListFrom(beat), eventContext);
                     continue;
                 }
@@ -413,7 +419,24 @@ namespace PWFAuth
                     EndSession(code!, beat.Message ?? "Your session has ended.", eventContext);
                     return;
                 }
-                // Unknown encrypted failure: transient, keep beating.
+                // 1.11.1: a failure this client does not know (a code added later, a server error) is not an answer.
+                // Up to 1.11.0 it started every count over, so a server that never confirmed the session again left
+                // the app running for good. A rate limit keeps its own, larger budget, and neither count resets the
+                // other, so alternating them cannot keep the loop alive either
+                if (beat.StatusCode == TooManyRequests || string.Equals(code, PwfErrorCodes.RateLimited, StringComparison.Ordinal))
+                {
+                    if (++rateLimited >= _options.MaxRateLimitedBeats)
+                    {
+                        EndSession(PwfErrorCodes.NetworkLost, NetworkLostMessage, eventContext);
+                        return;
+                    }
+                    continue;
+                }
+                if (++unanswered >= _options.MaxHeartbeatFailures)
+                {
+                    EndUnansweredSession(plainRefusals, clockRefusals, eventContext);
+                    return;
+                }
             }
         }
 
@@ -1169,7 +1192,7 @@ namespace PWFAuth
                 {
                     try
                     {
-                        httpResponse = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+                        httpResponse = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
                     }
                     catch (HttpRequestException)
                     {
@@ -1179,7 +1202,7 @@ namespace PWFAuth
                         // reply, is never sent twice, and neither is a timeout.
                         await Task.Delay(RetryDelay, cancellationToken).ConfigureAwait(false);
                         second = CopyRequest(request, requestBody);
-                        httpResponse = await _http.SendAsync(second, cancellationToken).ConfigureAwait(false);
+                        httpResponse = await _http.SendAsync(second, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
                     }
                 }
                 catch (Exception ex) when (CanTryBackup(ex, request, cancellationToken))
@@ -1188,7 +1211,7 @@ namespace PWFAuth
                     // one): the name may be blocked on this network. The same request goes to the same
                     // server under its second name; nothing reached the first one.
                     backup = CopyRequest(request, requestBody, new Uri(BackupUrl + request.RequestUri!.PathAndQuery));
-                    httpResponse = await _http.SendAsync(backup, cancellationToken).ConfigureAwait(false);
+                    httpResponse = await _http.SendAsync(backup, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
                     _activeBase = BackupUrl;
                 }
             }
@@ -1212,7 +1235,10 @@ namespace PWFAuth
                 string raw;
                 try
                 {
-                    byte[] body = await httpResponse.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                    // 1.11.1: read with a limit (only the headers are in when SendAsync returns)
+                    byte[] body = await ReadCappedAsync(httpResponse.Content,
+                        string.Equals(path, ResourcePath, StringComparison.Ordinal) ? MaxResourceReplyBytes : MaxReplyBytes,
+                        cancellationToken).ConfigureAwait(false);
                     System.Collections.Generic.IEnumerable<string>? signatures;
                     string signature = httpResponse.Headers.TryGetValues("X-PWF-Signature", out signatures) ? string.Join("", signatures!) : string.Empty;
                     ServerAuth.Verify(nonce, method, path, requestBody, status, body, signature, query, authorization, appSecret, 2);
@@ -1274,6 +1300,40 @@ namespace PWFAuth
                     throw new PwfSecurityException("The license server's reply was not encrypted, so it cannot be trusted.");
                 }
                 return plain;
+            }
+        }
+
+        /// <summary>
+        /// The reply's bytes, refused with <see cref="PwfSecurityException"/> past <paramref name="limit"/>: from its
+        /// Content-Length before a byte is read, else as soon as more comes in. The signature covers the whole body, so
+        /// it can only be checked once the body is in: without a limit a reply forged on the way could fill the memory
+        /// first. The body has the HttpClient's own timeout, as it had when HttpClient read it
+        /// </summary>
+        private async Task<byte[]> ReadCappedAsync(HttpContent content, long limit, CancellationToken cancellationToken)
+        {
+            if (content.Headers.ContentLength > limit) throw new PwfSecurityException(TooLargeMessage);
+            using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+            {
+                timeout.CancelAfter(_http.Timeout);
+                try
+                {
+                    using (Stream stream = await content.ReadAsStreamAsync().ConfigureAwait(false))
+                    using (var buffer = new MemoryStream())
+                    {
+                        byte[] chunk = new byte[81920];
+                        int read;
+                        while ((read = await stream.ReadAsync(chunk, 0, chunk.Length, timeout.Token).ConfigureAwait(false)) > 0)
+                        {
+                            if (buffer.Length + read > limit) throw new PwfSecurityException(TooLargeMessage);
+                            buffer.Write(chunk, 0, read);
+                        }
+                        return buffer.ToArray();
+                    }
+                }
+                catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+                {
+                    throw new PwfHttpException(0, "The license server did not respond in time.", string.Empty, ex);
+                }
             }
         }
 
