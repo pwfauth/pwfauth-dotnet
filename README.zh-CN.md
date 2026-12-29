@@ -3,7 +3,17 @@
 
 # PWF Auth for .NET
 
-## 安装 1.11.1
+## 重置客户密码 (1.12.0)
+
+使用用户名和在客户门户验证过的邮箱申请验证码。在 15 分钟内提交一次性验证码和新密码。启用双重验证时，请使用第三个方法代替第二个方法，并以字符串形式传入六位动态口令。成功后请重新登录。
+
+~~~text
+ForgotPasswordAsync(username, email)
+ResetPasswordAsync(code, newPassword)
+ResetPasswordWithOtpAsync(code, newPassword, otp)
+~~~
+
+## 安装 1.12.0
 
 1.11.1 会拒绝比服务器发出的任何回复都大的回复，心跳遇到不认识的失败时也不再让会话保持有效。1.11.0 校验第二版签名回复（PWF-REPLY-V2）：服务器的签名现在还覆盖每个请求的查询字符串、`Authorization` 请求头和应用密钥，代理在途中改动其中任何一项，得到的回复都会被 SDK 拒绝。1.10.0 在 Windows 上的每个程序中都读取相同的机器 ID，无论是 32 位还是 64 位：直接从注册表读取 MachineGuid。以前，32 位程序（启用了“首选 32 位”（Prefer 32-bit）的 .NET Framework 应用，这是 WinForms 的默认设置）读不到它，于是发送的是机器名。现在，没有 MachineGuid 的电脑在登录时会抛出 `PwfHardwareIdException`；仍绑定在旧版本所发送 ID 上的密钥、账户或试用，会在第一次登录时迁移到新 ID。1.9.0 新增了 Support ID，1.8.0 新增了附加内容和受保护的文件。详见 [CHANGELOG.md](CHANGELOG.md)
 
@@ -11,7 +21,7 @@
 PWF Auth 现在使用新的密钥为响应签名。PWFAuth 1.5.0 及更高版本内置并固定（pin）了这个公钥；**1.4.0 已无法与当前服务器通信**，请升级 SDK 并重新构建你的应用
 
 ```sh
-dotnet add package PWFAuth --version 1.11.1
+dotnet add package PWFAuth --version 1.12.0
 ```
 
 1.6.0 可以在屏蔽 pwfauth.com 域名的网络（例如阿联酋的 Etisalat）上正常工作：当某个请求完全收不到响应时，SDK 会改用 `https://pwfauth.net` 访问同一台服务器。1.5.2 在连接于收到任何响应之前就断开时（Windows 错误 10054）会自动重发一次请求。详见 [CHANGELOG.md](CHANGELOG.md)

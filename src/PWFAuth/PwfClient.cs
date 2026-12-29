@@ -918,6 +918,40 @@ namespace PWFAuth
             return response;
         }
 
+        /// <summary>Send a 15-minute code to the verified customer email. Success does not confirm delivery.</summary>
+        public Task<PwfResponse> ForgotPasswordAsync(string username, string email,
+            CancellationToken cancellationToken = default(CancellationToken))
+        {
+            return PostPlainAsync("/api/auth/forgot-password.php", new Dictionary<string, object?>
+            {
+                ["username"] = username,
+                ["email"] = email,
+            }, cancellationToken);
+        }
+
+        /// <summary>Reset a customer password with the emailed code. Sign in again afterwards.</summary>
+        public Task<PwfResponse> ResetPasswordAsync(string code, string newPassword,
+            CancellationToken cancellationToken = default(CancellationToken))
+        {
+            return PostPlainAsync("/api/auth/reset-password.php", new Dictionary<string, object?>
+            {
+                ["code"] = code,
+                ["new_password"] = newPassword,
+            }, cancellationToken);
+        }
+
+        /// <summary>Also supply the six-digit authenticator code as text when two-step verification is on.</summary>
+        public Task<PwfResponse> ResetPasswordWithOtpAsync(string code, string newPassword, string otp,
+            CancellationToken cancellationToken = default(CancellationToken))
+        {
+            return PostPlainAsync("/api/auth/reset-password.php", new Dictionary<string, object?>
+            {
+                ["code"] = code,
+                ["new_password"] = newPassword,
+                ["otp"] = otp,
+            }, cancellationToken);
+        }
+
         /// <summary>Changes an end-user account password.</summary>
         /// <param name="username">Account username.</param>
         /// <param name="currentPassword">Verified before the change.</param>

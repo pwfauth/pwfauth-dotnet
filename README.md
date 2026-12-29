@@ -3,7 +3,17 @@
 
 # PWF Auth for .NET
 
-## Install 1.11.1
+## Customer password recovery (1.12.0)
+
+Request a code with the username and the email verified in the customer portal. Show the same message for every accepted request. In a separate step, submit the single-use code within 15 minutes and a new password (10 to 72 bytes). Use the third method instead of the second when two-factor authentication is enabled. Pass the six digits as a string. After success, sign in again. Never log passwords or codes.
+
+~~~text
+ForgotPasswordAsync(username, email)
+ResetPasswordAsync(code, newPassword)
+ResetPasswordWithOtpAsync(code, newPassword, otp)
+~~~
+
+## Install 1.12.0
 
 1.11.1 refuses a reply larger than any reply the server sends, and a heartbeat failure it does not
 know no longer keeps the session alive. 1.11.0 checks the second version of signed replies (PWF-REPLY-V2): the server's signature also
@@ -20,7 +30,7 @@ PWF Auth signs its replies with a new key. PWFAuth 1.5.0 and newer pin it; **1.4
 the current server**, so update and rebuild your application
 
 ```sh
-dotnet add package PWFAuth --version 1.11.1
+dotnet add package PWFAuth --version 1.12.0
 ```
 
 1.6.0 works on networks that block the name pwfauth.com (Etisalat in the UAE): when a request

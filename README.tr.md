@@ -3,7 +3,17 @@
 
 # .NET için PWF Auth
 
-## 1.11.1 kurulumu
+## Müşteri parolasını sıfırlama (1.12.0)
+
+Kullanıcı adı ve müşteri portalında doğrulanmış e-posta ile kod isteyin. Tek kullanımlık kodu 15 dakika içinde yeni parolayla gönderin. İki adımlı doğrulama açıksa ikinci yöntem yerine üçüncü yöntemi kullanın. Altı haneyi metin olarak iletin. Ardından yeniden oturum açın.
+
+~~~text
+ForgotPasswordAsync(username, email)
+ResetPasswordAsync(code, newPassword)
+ResetPasswordWithOtpAsync(code, newPassword, otp)
+~~~
+
+## 1.12.0 kurulumu
 
 1.11.1, sunucunun gönderdiği her yanıttan büyük olan bir yanıtı reddeder ve tanımadığı bir heartbeat hatası artık oturumu açık tutmaz. 1.11.0, imzalı yanıtların ikinci sürümünü (PWF-REPLY-V2) doğrular: sunucunun imzası artık her isteğin sorgu dizesini (query string), `Authorization` başlığını ve uygulama gizli anahtarını da kapsar; bunlardan birini yolda değiştiren bir proxy, SDK'nın reddettiği bir yanıt alır. 1.10.0, Windows'taki her programda, 32 bit ya da 64 bit, aynı makine kimliğini okur: doğrudan kayıt defterinden
 MachineGuid. Önceden 32 bit bir program ("Prefer 32-bit" açık bir .NET Framework uygulaması, WinForms'un varsayılanı)
@@ -17,7 +27,7 @@ PWF Auth yanıtlarını artık yeni bir anahtarla imzalıyor. PWFAuth 1.5.0 ve s
 **1.4.0 güncel sunucuyla iletişim kuramaz**, bu yüzden paketi güncelleyip uygulamanızı yeniden derleyin
 
 ```sh
-dotnet add package PWFAuth --version 1.11.1
+dotnet add package PWFAuth --version 1.12.0
 ```
 
 1.6.0, pwfauth.com adını engelleyen ağlarda (BAE'de Etisalat) da çalışır: bir istek hiç yanıt alamazsa

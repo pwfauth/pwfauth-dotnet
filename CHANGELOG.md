@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.12.0
+
+- Added customer password recovery by verified email, including a separate method for accounts with an authenticator.
+
 ## 1.11.1
 
 ### Fixed
